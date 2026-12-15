@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .pl-ease { transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1); }
+
+    /* 精致外框容器：双层表面层次 + 顶部微光细线 + 指针柔光描边 */
+    .pl-shell {
+      --mx: 50%; --my: 0%;
+      position: relative;
+      overflow: hidden;
+      border-radius: 16px;
+      background: color-mix(in srgb, var(--card) 86%, var(--background));
+      border: 1px solid var(--border);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 5%, transparent),
+                  0 8px 24px -16px color-mix(in srgb, var(--foreground) 14%, transparent);
+    }
+    .pl-shell::before {
+      content: "";
+      position: absolute; top: 0; left: 12%; right: 12%; height: 1.5px;
+      background: linear-gradient(90deg, transparent,
+        color-mix(in srgb, var(--warning) 65%, transparent) 30%,
+        color-mix(in srgb, var(--primary) 75%, transparent) 70%, transparent);
+      pointer-events: none;
+    }
+    .pl-shell::after {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+      background: radial-gradient(260px circle at var(--mx) var(--my),
+        color-mix(in srgb, var(--primary) 42%, transparent), transparent 72%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor; mask-composite: exclude;
+      opacity: 0; pointer-events: none; transition: opacity 280ms ease;
+    }
+    .pl-shell:hover::after { opacity: 1; }
+
+    /* #392 灵感：手绘笔触划除口语 */
+    .pl-strike-wrap { position: relative; display: inline-flex; align-items: center; }
+    .pl-strike-svg {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      overflow: visible; pointer-events: none;
+    }
+    .pl-strike-path {
+      fill: none; stroke: color-mix(in srgb, var(--error) 72%, transparent);
+      stroke-width: 1.75; stroke-linecap: round;
+      stroke-dasharray: 140; stroke-dashoffset: 140;
+      animation: pl-draw 420ms cubic-bezier(0.23, 1, 0.32, 1) 120ms forwards;
+    }
+    @keyframes pl-draw { to { stroke-dashoffset: 0; } }
+
+    /* #281 灵感：荧光笔左到右柔扫专业术语 */
+    .pl-mark {
+      background-image: linear-gradient(
+        104deg,
+        color-mix(in srgb, var(--primary) 18%, transparent) 0%,
+        color-mix(in srgb, var(--primary) 11%, transparent) 100%
+      );
+      background-repeat: no-repeat;
+      background-position: 0 86%;
+      background-size: 0% 38%;
+      border-radius: 3px;
+      padding: 0 3px;
+      animation: pl-sweep 520ms cubic-bezier(0.23, 1, 0.32, 1) 180ms forwards;
+    }
+    @keyframes pl-sweep { to { background-size: 100% 38%; } }
+
+    /* 内嵌话术条：与外框形成柔和表面层次 */
+    .pl-prompt-bar {
+      position: relative; overflow: hidden;
+      background: var(--background);
+      border: 1px solid var(--card-border);
+      transition: border-color 220ms cubic-bezier(0.23, 1, 0.32, 1),
+                  box-shadow 260ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .pl-prompt-bar.is-copied {
+      border-color: color-mix(in srgb, var(--success) 68%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 14%, transparent);
+    }
+    .pl-gleam {
+      position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(100deg, transparent 22%,
+        color-mix(in srgb, var(--success) 22%, transparent) 50%, transparent 78%);
+      transform: translateX(-115%);
+    }
+    .pl-prompt-bar.is-copied .pl-gleam {
+      animation: pl-gleam-run 640ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    @keyframes pl-gleam-run { to { transform: translateX(115%); } }
+
+    /* #008 + emil-design-eng：触觉按压 & 复制图标形变勾选 */
+    .pl-copy-btn {
+      transition: background-color 220ms ease, color 220ms ease,
+                  transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .pl-copy-btn:active { transform: scale(0.94); }
+    .pl-ico { transition: opacity 200ms ease, transform 360ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .pl-ico-ok { opacity: 0; transform: scale(0.45) rotate(-25deg); }
+    .pl-ico-ok path { stroke-dasharray: 22; stroke-dashoffset: 22; transition: stroke-dashoffset 320ms ease 80ms; }
+    .is-copied .pl-ico-cp { opacity: 0; transform: scale(0.45) rotate(25deg); }
+    .is-copied .pl-ico-ok { opacity: 1; transform: none; }
+    .is-copied .pl-ico-ok path { stroke-dashoffset: 0; }
+
+    .pl-panel-enter { animation: pl-fade-up 240ms cubic-bezier(0.23, 1, 0.32, 1); }
+    @keyframes pl-fade-up {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .pl-strike-path { stroke-dashoffset: 0; }
+      .pl-mark { background-size: 100% 38%; }
+    }
+  </style>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-1.5">
+    <div id="shell" class="pl-shell px-4 py-3.5 space-y-2.5 min-w-0"></div>
+  </div>
+
+  <script>
+    /* 每次生成时仅需替换 LEXICON_PAYLOAD 中的真实数据 */
+    const LEXICON_PAYLOAD = {
+      totalSaved: 9,
+      items: [
+        {
+          domain: "UI与视觉",
+          colloquial: "加一个框，看着不会那么乱",
+          term: "视觉容器与表面层次",
+          english: "Visual Framing & Surface Layering",
+          explain: "用细腻边框、轻微底色差与顶部微光细线把模块与正文清晰隔离，消除杂乱感。",
+          prompt: "给内联微件增加精致外框与表面层次，外层用微透卡片底色配顶部渐隐细线，内层话术条微凹区分。",
+          count: 1
+        }
+      ]
+    };
+
+    const shell = document.getElementById("shell");
+    let activeIdx = 0;
+    let copyTimer = null;
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+      }
+      return fallbackCopy(text);
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.cssText = "position:fixed;opacity:0;pointer-events:none;";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (_) {}
+      document.body.removeChild(ta);
+      return Promise.resolve();
+    }
+
+    shell.addEventListener("pointermove", e => {
+      const r = shell.getBoundingClientRect();
+      shell.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      shell.style.setProperty("--my", `${e.clientY - r.top}px`);
+    });
+
+    function render() {
+      const items = LEXICON_PAYLOAD.items;
+      const cur = items[activeIdx] || items[0];
+
+      const tabsHtml = items.length > 1
+        ? `<div class="flex items-center gap-1 overflow-x-auto whitespace-nowrap" role="tablist">
+            ${items.map((it, i) => `
+              <button type="button" data-tab="${i}" role="tab" aria-selected="${i === activeIdx}"
+                class="pl-ease px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors active:scale-95 ${
+                  i === activeIdx
+                    ? "bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] shadow-sm"
+                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] border border-transparent"
+                }">
+                <span class="font-mono tabular-nums opacity-60 mr-1">0${i + 1}</span>${esc(it.term.split("与")[0])}
+              </button>
+            `).join("")}
+          </div>`
+        : "";
+
+      shell.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="inline-flex items-center justify-center w-4 h-4 rounded-full"
+              style="background: linear-gradient(135deg, var(--warning) 0%, var(--primary) 100%);">
+              <span class="w-1.5 h-1.5 rounded-full bg-[var(--background)]"></span>
+            </span>
+            <span class="text-xs font-semibold tracking-tight text-[var(--foreground)]">沟通升维词典</span>
+            <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--card-border)] text-[var(--muted-foreground)]">
+              ${esc(cur.domain)}
+            </span>
+          </div>
+          ${tabsHtml}
+        </div>
+
+        <div class="pl-panel-enter space-y-2 pt-0.5">
+          <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
+            <span class="pl-strike-wrap text-xs text-[var(--muted-foreground)] px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--card-border)]">
+              <span>${esc(cur.colloquial)}</span>
+              <svg class="pl-strike-svg" viewBox="0 0 120 22" preserveAspectRatio="none" aria-hidden="true">
+                <path class="pl-strike-path" d="M 3 12 Q 60 8 117 11.5" />
+              </svg>
+            </span>
+            <span class="text-xs text-[var(--muted-foreground)] select-none" aria-hidden="true">→</span>
+            <span class="pl-mark text-[15px] font-semibold tracking-tight text-[var(--foreground)]">${esc(cur.term)}</span>
+            ${cur.english ? `<span class="text-xs font-mono text-[var(--muted-foreground)]">${esc(cur.english)}</span>` : ""}
+          </div>
+
+          <p class="text-[13px] leading-relaxed text-[var(--muted-foreground)] m-0">${esc(cur.explain)}</p>
+
+          <div id="promptBar" class="pl-prompt-bar rounded-xl px-3 py-2.5 flex items-center justify-between gap-3">
+            <div class="pl-gleam" aria-hidden="true"></div>
+            <div class="min-w-0 space-y-0.5">
+              <div class="text-xs font-medium text-[var(--muted-foreground)]">下次直接这样说</div>
+              <div class="text-[13px] leading-snug text-[var(--foreground)] break-words">${esc(cur.prompt)}</div>
+            </div>
+            <button id="copyBtn" type="button"
+              class="pl-copy-btn shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium cursor-pointer border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90">
+              <span class="relative w-3.5 h-3.5 inline-flex items-center justify-center">
+                <svg class="pl-ico pl-ico-cp absolute inset-0 w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <svg class="pl-ico pl-ico-ok absolute inset-0 w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12.5 10 17.5 19 6.5"></path>
+                </svg>
+              </span>
+              <span id="copyLabel">复制话术</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs text-[var(--muted-foreground)]">
+          <div class="flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-[var(--success)]"></span>
+            <span class="tabular-nums">已收入个人术语本 · 共 ${LEXICON_PAYLOAD.totalSaved} 词${cur.count > 1 ? ` · 本词第 ${cur.count} 次巩固` : ""}</span>
+          </div>
+          <span class="opacity-80">说「打开术语本」可查看完整看板</span>
+        </div>
+      `;
+
+      shell.querySelectorAll("[data-tab]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeIdx = Number(btn.dataset.tab);
+          render();
+        });
+      });
+
+      const bar = document.getElementById("promptBar");
+      const copyBtn = document.getElementById("copyBtn");
+      const copyLabel = document.getElementById("copyLabel");
+
+      copyBtn.addEventListener("click", () => {
+        copyText(cur.prompt).then(() => {
+          clearTimeout(copyTimer);
+          bar.classList.remove("is-copied");
+          void bar.offsetWidth;
+          bar.classList.add("is-copied");
+          copyBtn.style.background = "var(--success)";
+          copyBtn.style.color = "var(--primary-foreground)";
+          copyBtn.style.borderColor = "transparent";
+          copyLabel.textContent = "已复制";
+          copyTimer = setTimeout(() => {
+            bar.classList.remove("is-copied");
+            copyBtn.style.background = "";
+            copyBtn.style.color = "";
+            copyBtn.style.borderColor = "";
+            copyLabel.textContent = "复制话术";
+          }, 1800);
+        });
+      });
+    }
+
+    render();
+  </script>
+</body>
+</html>

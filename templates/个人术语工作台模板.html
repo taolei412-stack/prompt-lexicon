@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>个人专业术语工作台 · Prompt Lexicon</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .wb-card {
+      --mx: 50%; --my: 50%;
+      position: relative;
+      transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1),
+                  border-color 220ms ease;
+    }
+    .wb-card::before {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+      background: radial-gradient(240px circle at var(--mx) var(--my),
+        color-mix(in srgb, var(--primary) 42%, transparent), transparent 70%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor; mask-composite: exclude;
+      opacity: 0; pointer-events: none; transition: opacity 280ms ease;
+    }
+    .wb-card:hover::before { opacity: 1; }
+    .wb-btn:active { transform: scale(0.95); }
+    .wb-gleam {
+      position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(100deg, transparent 20%,
+        color-mix(in srgb, var(--success) 20%, transparent) 50%, transparent 80%);
+      transform: translateX(-115%);
+    }
+    .is-copied .wb-gleam { animation: wb-sweep 620ms cubic-bezier(0.23, 1, 0.32, 1); }
+    @keyframes wb-sweep { to { transform: translateX(115%); } }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- 顶部编辑部风格抬头 -->
+    <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[var(--border)]">
+      <div class="space-y-1.5">
+        <div class="inline-flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
+          <span class="inline-flex items-center justify-center w-4 h-4 rounded-full"
+            style="background: linear-gradient(135deg, var(--warning) 0%, var(--primary) 100%);">
+            <span class="w-1.5 h-1.5 rounded-full bg-[var(--background)]"></span>
+          </span>
+          <span class="font-mono uppercase tracking-wider">Prompt Lexicon · Personal Workbench</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-semibold tracking-tight m-0">个人专业术语工作台</h1>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)] m-0">把日常对话里的模糊口语沉淀为可检索、可一键复用的专业指令资产。</p>
+      </div>
+      <div id="stats" class="grid grid-cols-3 gap-2.5 sm:gap-3 shrink-0"></div>
+    </header>
+
+    <!-- 检索与筛选栏 -->
+    <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div id="domainTabs" class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 sm:pb-0"></div>
+      <div class="flex items-center gap-2">
+        <input id="searchInput" type="search" placeholder="搜索口语、术语或英文..."
+          class="w-full sm:w-56 h-9 px-3 rounded-lg text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+        <button id="sortBtn" type="button"
+          class="wb-btn shrink-0 h-9 px-3 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] cursor-pointer hover:opacity-90">
+          按高频巩固
+        </button>
+      </div>
+    </section>
+
+    <!-- 术语卡片网格 -->
+    <main id="grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></main>
+  </div>
+
+  <script>
+    /* 每次导出时替换为 术语本管理.py 导出 的真实 JSON */
+    const WORKBENCH_DATA = {
+      "总数": 1,
+      "已掌握数": 0,
+      "更新时间": "2026-12-14",
+      "领域分布": { "UI与视觉": 1 },
+      "术语列表": []
+    };
+
+    const domains = ["全部", "UI与视觉", "动效与视频", "工程与架构", "文案与产品", "通用表达"];
+    let state = { domain: "全部", query: "", sortBy: "freq", mastered: new Set() };
+    (WORKBENCH_DATA["术语列表"] || []).forEach(it => { if (it["已掌握"]) state.mastered.add(it["术语"]); });
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+      }
+      return fallbackCopy(text);
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.cssText = "position:fixed;opacity:0;pointer-events:none;";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (_) {}
+      document.body.removeChild(ta);
+      return Promise.resolve();
+    }
+
+    function renderStats() {
+      const list = WORKBENCH_DATA["术语列表"] || [];
+      const domainCount = Object.keys(WORKBENCH_DATA["领域分布"] || {}).length;
+      const masteredCount = state.mastered.size;
+      document.getElementById("stats").innerHTML = [
+        { label: "累计术语", val: list.length },
+        { label: "覆盖领域", val: domainCount },
+        { label: "已掌握", val: masteredCount }
+      ].map(s => `
+        <div class="px-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] min-w-[76px]">
+          <div class="text-xs text-[var(--muted-foreground)]">${s.label}</div>
+          <div class="text-lg font-semibold tabular-nums mt-0.5">${s.val}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderTabs() {
+      const list = WORKBENCH_DATA["术语列表"] || [];
+      const counts = { "全部": list.length };
+      list.forEach(it => { counts[it["领域"]] = (counts[it["领域"]] || 0) + 1; });
+
+      document.getElementById("domainTabs").innerHTML = domains
+        .filter(d => d === "全部" || counts[d])
+        .map(d => {
+          const active = state.domain === d;
+          return `
+            <button type="button" data-domain="${esc(d)}"
+              class="wb-btn h-8 px-3 rounded-lg text-xs font-medium cursor-pointer transition-colors border ${
+                active
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent"
+                  : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]"
+              }">
+              ${esc(d)} <span class="font-mono tabular-nums opacity-75 ml-1">${counts[d] || 0}</span>
+            </button>
+          `;
+        }).join("");
+
+      document.querySelectorAll("[data-domain]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.domain = btn.dataset.domain;
+          renderTabs();
+          renderGrid();
+        });
+      });
+    }
+
+    function renderGrid() {
+      const q = state.query.trim().toLowerCase();
+      let list = [...(WORKBENCH_DATA["术语列表"] || [])];
+      if (state.domain !== "全部") list = list.filter(it => it["领域"] === state.domain);
+      if (q) {
+        list = list.filter(it =>
+          [it["术语"], it["英文"], it["口语"], it["释义"], it["话术"]].join(" ").toLowerCase().includes(q)
+        );
+      }
+      list.sort((a, b) => state.sortBy === "freq"
+        ? (b["次数"] - a["次数"]) || String(b["最近时间"]).localeCompare(String(a["最近时间"]))
+        : String(b["最近时间"]).localeCompare(String(a["最近时间"]))
+      );
+
+      const grid = document.getElementById("grid");
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full py-12 text-center text-xs text-[var(--muted-foreground)] rounded-2xl bg-[var(--card)] border border-[var(--border)]">没有找到匹配的术语，试试切换领域或清空搜索词。</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map((it, idx) => {
+        const isMastered = state.mastered.has(it["术语"]);
+        return `
+          <article class="wb-card rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 flex flex-col justify-between gap-3.5">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs px-2 py-0.5 rounded-full border border-[var(--card-border)] text-[var(--muted-foreground)]">${esc(it["领域"])}</span>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">×${it["次数"] || 1}</span>
+                  <button type="button" data-master="${esc(it["术语"])}"
+                    class="wb-btn text-xs px-2 py-0.5 rounded-md cursor-pointer border transition-colors ${
+                      isMastered
+                        ? "border-transparent bg-[var(--success)] text-[var(--primary-foreground)]"
+                        : "border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    }">
+                    ${isMastered ? "✓ 已掌握" : "标为已掌握"}
+                  </button>
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
+                  <span class="line-through opacity-75">${esc(it["口语"])}</span>
+                  <span>→</span>
+                </div>
+                <div class="flex flex-wrap items-baseline gap-2">
+                  <h2 class="text-base font-semibold tracking-tight m-0">${esc(it["术语"])}</h2>
+                  ${it["英文"] ? `<span class="text-xs font-mono text-[var(--muted-foreground)]">${esc(it["英文"])}</span>` : ""}
+                </div>
+              </div>
+
+              <p class="text-[13px] leading-relaxed text-[var(--muted-foreground)] m-0">${esc(it["释义"])}</p>
+            </div>
+
+            <div class="relative overflow-hidden rounded-xl px-3 py-2.5 bg-[var(--background)] border border-[var(--card-border)] flex items-center justify-between gap-3" data-bar="${idx}">
+              <div class="wb-gleam"></div>
+              <div class="min-w-0">
+                <div class="text-xs text-[var(--muted-foreground)] mb-0.5">下次直接这样说</div>
+                <div class="text-xs leading-relaxed text-[var(--foreground)]">${esc(it["话术"])}</div>
+              </div>
+              <button type="button" data-copy="${idx}"
+                class="wb-btn shrink-0 h-8 px-2.5 rounded-lg text-xs font-medium cursor-pointer border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)]">
+                复制
+              </button>
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      grid.querySelectorAll(".wb-card").forEach(card => {
+        card.addEventListener("pointermove", e => {
+          const r = card.getBoundingClientRect();
+          card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+          card.style.setProperty("--my", `${e.clientY - r.top}px`);
+        });
+      });
+
+      grid.querySelectorAll("[data-master]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.master;
+          if (state.mastered.has(key)) state.mastered.delete(key);
+          else state.mastered.add(key);
+          renderStats();
+          renderGrid();
+        });
+      });
+
+      grid.querySelectorAll("[data-copy]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.copy);
+          const item = list[idx];
+          const bar = grid.querySelector(`[data-bar="${idx}"]`);
+          copyText(item["话术"]).then(() => {
+            bar.classList.remove("is-copied");
+            void bar.offsetWidth;
+            bar.classList.add("is-copied");
+            btn.textContent = "✓ 已复制";
+            btn.style.background = "var(--success)";
+            btn.style.color = "var(--primary-foreground)";
+            btn.style.borderColor = "transparent";
+            setTimeout(() => {
+              bar.classList.remove("is-copied");
+              btn.textContent = "复制";
+              btn.style.background = "";
+              btn.style.color = "";
+              btn.style.borderColor = "";
+            }, 1600);
+          });
+        });
+      });
+    }
+
+    document.getElementById("searchInput").addEventListener("input", e => {
+      state.query = e.target.value;
+      renderGrid();
+    });
+    document.getElementById("sortBtn").addEventListener("click", e => {
+      state.sortBy = state.sortBy === "freq" ? "recent" : "freq";
+      e.target.textContent = state.sortBy === "freq" ? "按高频巩固" : "按最近解锁";
+      renderGrid();
+    });
+
+    renderStats();
+    renderTabs();
+    renderGrid();
+  </script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# 个人本地术语库数据（不上传到公开仓库）
+data/我的术语本.json
+
+# 系统与 Python 缓存
+.DS_Store
+__pycache__/
+*.py[cod]
